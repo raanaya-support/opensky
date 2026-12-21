@@ -7,6 +7,7 @@ const {
   validate,
   maxSteps,
   InvalidStepCount,
+  UnsupportedCommand,
   LocalCommands,
 } = require("./commands");
 const { View, desktopTool } = require("./zoom");
@@ -143,6 +144,9 @@ class ChatCompletions {
       const seen = new Set();
       const view = new View(this);
       let box, correctionRound;
+      // Unattended callers may let the model fix an unsupported app or key
+      // a few times, instead of the request ending. Nothing runs meanwhile.
+      let unsupported = this.retryUnsupported ? 3 : 0;
       const rounds = this.maxRounds ?? 20;
       for (let i = 0; i < rounds; i++) {
         // A correction keeps the original screen binding and input baseline.
@@ -239,6 +243,16 @@ class ChatCompletions {
         try {
           next = view.resolve(parsed?.steps);
         } catch (error) {
+          if (error instanceof UnsupportedCommand && unsupported > 0) {
+            unsupported--;
+            messages.at(-1).content.push({
+              type: "text",
+              text:
+                `Nothing ran in your last call: ${error.message}. ` +
+                `${error.hint || ""} Choose another way and send a new desktop call.`,
+            });
+            continue;
+          }
           if (
             !this.constructor.correctBatchSize ||
             correctionRound !== undefined ||

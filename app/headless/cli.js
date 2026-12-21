@@ -272,6 +272,7 @@ function createSession({
     provider: provider.id,
     model: provider.model,
     maxRounds,
+    retryUnsupported: !!approve.inPlace,
     ...provider.options,
     language,
     preferences: languageInstructions(),
