@@ -227,7 +227,12 @@ class VertexComputerUse {
             }
           }
           if (signal.aborted) return;
-          responses.push({ name: call.name, response });
+          // The id ties each answer to its call; Vertex rejects the next turn without it.
+          responses.push({
+            ...(call.id ? { id: call.id } : {}),
+            name: call.name,
+            response,
+          });
         }
         this.arm?.();
         this.status?.("Looking…");
