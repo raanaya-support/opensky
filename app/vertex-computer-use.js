@@ -26,36 +26,30 @@ const RECENT_SCREENSHOTS = 3;
 // out by trial. Kept short: it goes with every request.
 const PLAYBOOK = `You operate a Windows 11 desktop through screenshots. Each image is the whole primary screen.
 
-Opening apps: call open_app with one of: notepad, calculator, settings, files (File Explorer), browser, chrome, or a folder: desktop, downloads, documents, pictures, videos. For any other app, press meta+s, type its name, and press enter. The Windows key cannot be pressed alone.
+Opening apps: use the Run box. hotkey ["meta","r"], then type the command with press_enter: notepad, calc (Calculator), ms-settings:about (Settings > System > About), explorer F:\some\folder (File Explorer at that folder; use explorer F:\ if the folder doesn't exist yet). For other apps, hotkey ["meta","s"], type the app's name and press enter. The Windows key cannot be pressed alone.
 
-Keys: use hotkey with names like ["ctrl","s"], ["ctrl","shift","n"], ["alt","f4"] is not allowed. Single keys: enter, tab, escape, backspace, delete, up, down, left, right, home, end, pageup, pagedown, and letters, digits and f1–f12.
+Keys: use hotkey with names like ["ctrl","s"] or ["ctrl","shift","n"]. Single keys: enter, tab, escape, backspace, delete, up, down, left, right, home, end, pageup, pagedown, and letters, digits and f1–f12.
 
 File Explorer: to go to a folder, click the address bar (or press ctrl+l), type the full path such as F:\\work and press enter. A new folder is ctrl+shift+n; type its name right away and press enter. If a folder already exists, just use it.
 
 Saving: in Notepad, ctrl+s opens Save as for a new file. In Save as, click the "File name" box, select all with ctrl+a, type the full path such as F:\\work\\notes.txt and press enter. If asked to replace a file you created in this task, say yes.
 
-Settings: open_app settings, then System, then About (scroll down in System) for the Windows edition and version.
+Settings: run ms-settings:about to see the Windows edition and version directly (scroll down to "Windows specifications" if needed).
 
-Calculator: open_app calculator and type the expression, for example 1234*56, then press enter; read the result from the display.
+Calculator: run calc and type the expression, for example 1234*56, then press enter; read the result from the display.
 
 Work step by step: after every action, look at the new screenshot and check it did what you expected before the next one. If something didn't work, try a different way instead of repeating it.
 
 When the task is done, answer in text and cite what the screen showed as proof (for example the saved file name and its contents).`;
 
-const openApp = {
-  name: "open_app",
-  description:
-    "Open an app or folder by name. Names: notepad, calculator, settings, files, browser, chrome, desktop, downloads, documents, pictures, videos.",
-  parameters: {
-    type: "object",
-    properties: { name: { type: "string" } },
-    required: ["name"],
-  },
-};
-
 const grid = (v) => Math.max(0, Math.min(1000, (Number(v) * 1000) / 999));
 const point = (a) => ({ x: grid(a.x), y: grid(a.y) });
 const keyName = (k) => normalizeShortcut(String(k));
+
+// Gemini's computer-use mode rejects a conversation that mixes its own
+// functions with custom ones (400 INVALID_ARGUMENT from the second
+// predefined call on), so there are no custom functions: apps open through
+// the Run box, as the playbook explains.
 
 // Gemini's call → Opensky steps. Throws for anything it can't map.
 function stepsFor(name, a = {}) {
@@ -94,8 +88,6 @@ function stepsFor(name, a = {}) {
     }
     case "wait":
       return [step({ action: "wait" })];
-    case "open_app":
-      return [step({ action: "open", text: String(a.name || "") })];
     default:
       throw Error(name + " is not supported here");
   }
@@ -151,7 +143,6 @@ class VertexComputerUse {
         contents,
         tools: [
           { computerUse: { environment: ENVIRONMENT, excludedPredefinedFunctions: EXCLUDED } },
-          { functionDeclarations: [openApp] },
         ],
         generationConfig: { candidateCount: 1 },
       }),

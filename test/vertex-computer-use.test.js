@@ -25,7 +25,7 @@ test("Gemini's desktop functions map onto Opensky steps", () => {
     ["move", "scroll"],
   );
   assert.equal(scroll[1].dy, -300);
-  assert.equal(stepsFor("open_app", { name: "notepad" })[0].action, "open");
+  assert.throws(() => stepsFor("open_app", { name: "notepad" }), /not supported/);
   assert.throws(() => stepsFor("scroll", { direction: "left" }), /up and down/);
   assert.throws(() => stepsFor("drag_and_drop", {}), /not supported/);
   assert.ok(EXCLUDED.includes("drag_and_drop"));
@@ -83,7 +83,8 @@ test("a computer-use turn acts, returns a screenshot and keeps signatures", asyn
   assert.equal(sent[0].init.headers.Authorization, "Bearer token");
   const tools = sent[0].body.tools;
   assert.equal(tools[0].computerUse.environment, "ENVIRONMENT_DESKTOP");
-  assert.equal(tools[1].functionDeclarations[0].name, "open_app");
+  // No custom functions: Vertex rejects mixing them with computer use.
+  assert.equal(tools.length, 1);
   const second = sent[1].body.contents;
   assert.equal(second[1].role, "model");
   assert.equal(second[1].parts[0].thoughtSignature, "sig-1");
