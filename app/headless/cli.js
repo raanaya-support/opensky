@@ -48,6 +48,8 @@ Progress goes to stderr and answers to stdout.
   --slow           Move the pointer slowly.
   --approvals <dir>  Ask for approvals through files in <dir> instead of
                    the terminal (also OPENSKY_APPROVAL_DIR). See docs/cli.md.
+  --max-steps <n>  Model steps per request before pausing (default 20,
+                   at most 500). Also OPENSKY_MAX_STEPS.
   -h, --help       Show this help.
 
 Ctrl+C cancels the current request. Press it again to exit.
@@ -66,6 +68,7 @@ function parse(argv) {
         json: { type: "boolean", default: false },
         slow: { type: "boolean", default: false },
         approvals: { type: "string" },
+        "max-steps": { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -76,6 +79,16 @@ function parse(argv) {
     ...parsed.values,
     request: parsed.positionals.join(" ").trimStart(),
   };
+}
+
+// Steps per request: 20 by default, as in the app. Long unattended tasks can
+// raise it, up to a hard limit.
+function stepLimit(value) {
+  if (value == null || value === "") return undefined;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 500)
+    throw usageError("--max-steps must be a whole number from 1 to 500.");
+  return n;
 }
 
 function selectProvider(options, env = process.env, table = providers) {
@@ -177,6 +190,7 @@ function createSession({
   provider,
   emit,
   slow = false,
+  maxRounds,
   driver = defaultDriver(),
   createScreen = require("./capture").createScreen,
   createRunner = require("./runner").createRunner,
@@ -257,6 +271,7 @@ function createSession({
   const callbacks = {
     provider: provider.id,
     model: provider.model,
+    maxRounds,
     ...provider.options,
     language,
     preferences: languageInstructions(),
@@ -284,7 +299,19 @@ function createSession({
       }
     },
     act(steps, localOnly) {
-      const work = perform(steps, localOnly);
+      // Unattended (an in-place approver, nobody at the terminal): when the
+      // screen changed before a step could be checked, nothing was sent, so
+      // the model is told to look again instead of the request ending.
+      const work = perform(steps, localOnly).catch((e) => {
+        const live = current && !current.controller.signal.aborted;
+        const unattended = !!approve.inPlace;
+        const changed = /^Paused · The target changed/.test(e.message);
+        if (unattended && live && changed) {
+          emit({ type: "status", text: e.message });
+          return "Nothing ran: the screen changed before this step could be checked. Look again before acting.";
+        }
+        throw e;
+      });
       acting = work.catch(() => {});
       return work;
     },
@@ -448,6 +475,13 @@ async function main({
     }
     provider = { missing: e };
   }
+  let maxRounds;
+  try {
+    maxRounds = stepLimit(options["max-steps"] ?? env.OPENSKY_MAX_STEPS);
+  } catch (e) {
+    stderr.write(e.message + "\nRun opensky-cli --help for usage.\n");
+    return 2;
+  }
   const approvals = options.approvals ?? env.OPENSKY_APPROVAL_DIR;
   const {
     approve = approvals ? fileApprover({ dir: approvals }) : terminalApprover(),
@@ -469,6 +503,7 @@ async function main({
       provider,
       emit,
       slow: options.slow,
+      maxRounds,
       ...deps,
       approve: approveBatch,
     });
@@ -512,4 +547,11 @@ async function main({
   return exiting ? 130 : code;
 }
 
-module.exports = { main, parse, selectProvider, createSession, providers };
+module.exports = {
+  main,
+  parse,
+  selectProvider,
+  createSession,
+  providers,
+  stepLimit,
+};

@@ -143,7 +143,8 @@ class ChatCompletions {
       const seen = new Set();
       const view = new View(this);
       let box, correctionRound;
-      for (let i = 0; i < 20; i++) {
+      const rounds = this.maxRounds ?? 20;
+      for (let i = 0; i < rounds; i++) {
         // A correction keeps the original screen binding and input baseline.
         if (i !== correctionRound) this.arm();
         if (!dialogue && i !== correctionRound) {
@@ -266,7 +267,7 @@ class ChatCompletions {
           content: result || "Executed",
         });
       }
-      throw Error("Paused after 20 steps.");
+      throw Error(`Paused after ${rounds} steps.`);
     } catch (e) {
       if (turn.signal.aborted) return;
       this.fail(
