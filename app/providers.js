@@ -60,9 +60,20 @@ const variables = {
 function takeProviderEnvironment(env) {
   const settings = Object.create(null);
   const names = new Set(Object.values(variables));
-  for (const name of [...names, "OPENSKY_CUSTOM_BASE_URL", "OPENSKY_MODEL"]) {
+  const vertex = [
+    "OPENSKY_VERTEX_PROJECT",
+    "OPENSKY_VERTEX_LOCATION",
+    "OPENSKY_VERTEX_TOKEN",
+  ];
+  for (const name of [
+    ...names,
+    ...vertex,
+    "OPENSKY_CUSTOM_BASE_URL",
+    "OPENSKY_MODEL",
+  ]) {
     if (env[name] !== undefined) settings[name] = env[name];
   }
+  delete env.OPENSKY_VERTEX_TOKEN;
   // Windows names are case-insensitive. A spread copy of process.env isn't.
   for (const name of Object.keys(env)) {
     if (names.has(name.toUpperCase()) || /_API_KEY$/i.test(name))

@@ -30,6 +30,18 @@ const providers = {
     Client: () => require("../vercel").CustomGateway,
     options: (env) => ({ baseUrl: env.OPENSKY_CUSTOM_BASE_URL }),
   },
+  // Gemini's built-in computer-use tool on Vertex AI. The token is a short-
+  // lived OAuth access token, e.g. from gcloud auth print-access-token.
+  vertex: {
+    env: "OPENSKY_VERTEX_PROJECT",
+    key: "OPENSKY_VERTEX_TOKEN",
+    model: "gemini-3.5-flash",
+    Client: () => require("../vertex-computer-use").VertexComputerUse,
+    options: (env) => ({
+      project: env.OPENSKY_VERTEX_PROJECT,
+      location: env.OPENSKY_VERTEX_LOCATION,
+    }),
+  },
   ollama: { Client: () => require("../local-vision") },
   chatgpt: { Client: () => require("../codex").Subscription },
 };
@@ -273,6 +285,21 @@ function createSession({
     model: provider.model,
     maxRounds,
     retryUnsupported: !!approve.inPlace,
+    // A step the model itself flags as needing a person's OK. It is asked
+    // like any guarded batch; a refusal or no answer means no.
+    async confirm(explanation) {
+      const request = current;
+      if (!request) return false;
+      try {
+        await approve(
+          [{ action: "confirm", text: String(explanation).slice(0, 2000) }],
+          request.controller.signal,
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
     ...provider.options,
     language,
     preferences: languageInstructions(),
