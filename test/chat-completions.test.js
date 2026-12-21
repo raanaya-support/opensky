@@ -337,3 +337,64 @@ test("a stream that outlasts the request deadline reports a timeout", async () =
   await client.ask("What is on screen?");
   assert.deepEqual(errors, ["Custom gateway 响应超时。请重试。"]);
 });
+
+test("an unattended client lets the model replace an unsupported key", async () => {
+  const sent = [];
+  let call = 0;
+  const reply = (args, id) =>
+    Response.json({
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            tool_calls: [
+              {
+                id,
+                type: "function",
+                function: { name: "desktop", arguments: args },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  const request = async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    call++;
+    const press = (text) =>
+      JSON.stringify({ steps: [{ action: "press", text, effect: "none" }] });
+    if (call === 1) return reply(press("ctrl+zz"), "a");
+    if (call === 2) return reply(press("escape"), "b");
+    const message = { role: "assistant", content: "Done" };
+    return Response.json({ choices: [{ finish_reason: "stop", message }] });
+  };
+  for (const retry of [true, false]) {
+    const errors = [],
+      acts = [],
+      answers = [];
+    sent.length = 0;
+    call = 0;
+    const client = makeClient(request, errors);
+    client.retryUnsupported = retry;
+    client.act = async (steps) => {
+      acts.push(steps.map((s) => s.text));
+      return "Executed";
+    };
+    client.done = (text) => answers.push(text);
+    await client.ask("Close the menu");
+    if (retry) {
+      assert.deepEqual(errors, []);
+      assert.deepEqual(acts, [["escape"]]);
+      assert.deepEqual(answers, ["Done"]);
+      const told = JSON.stringify(sent[1].messages);
+      assert.match(
+        told,
+        /Nothing ran in your last call: Unsupported shortcut/,
+      );
+    } else {
+      assert.deepEqual(acts, []);
+      assert.deepEqual(errors, ["Unsupported shortcut"]);
+    }
+  }
+});

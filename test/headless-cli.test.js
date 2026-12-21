@@ -26,6 +26,7 @@ const {
   parse,
   selectProvider,
   providers,
+  stepLimit,
 } = require("../app/headless/cli");
 
 test("the CLI and every model client load without Electron", () => {
@@ -1901,3 +1902,47 @@ function harness({
   run.stderr = err.text;
   return run;
 }
+
+test("--max-steps sets the model's steps per request, within limits", async () => {
+  assert.equal(stepLimit(undefined), undefined);
+  assert.equal(stepLimit("120"), 120);
+  for (const bad of ["0", "501", "1.5", "lots"])
+    assert.throws(() => stepLimit(bad), /1 to 500/);
+  const run = harness({
+    argv: ["--max-steps", "120", "x"],
+    ask: async (client) => client.done(String(client.maxRounds)),
+  });
+  assert.equal(await run.code, 0);
+  assert.equal(run.stdout().trim(), "120");
+  const env = { OPENROUTER_API_KEY: "fake-key", OPENSKY_MAX_STEPS: "0" };
+  assert.equal(await harness({ argv: ["x"], env }).code, 2);
+});
+
+test("unattended, a changed target is reported to the model, not fatal", async () => {
+  for (const inPlace of [true, false]) {
+    const d = screenDesk();
+    const review = during(
+      () => (d.state.bounds = { x: 0, y: 0, width: 800, height: 600 }),
+    );
+    review.approve.inPlace = inPlace;
+    let told;
+    const run = harness({
+      ...d,
+      ...review,
+      argv: ["x"],
+      ask: async (client) => {
+        told = await client.act([{ action: "click", x: 500, y: 500 }]);
+        client.done("Done");
+      },
+    });
+    const code = await run.code;
+    assert.deepEqual(d.log, []);
+    if (inPlace) {
+      assert.equal(code, 0);
+      assert.match(told, /Nothing ran: the screen changed/);
+    } else {
+      assert.equal(code, 1);
+      assert.match(run.stderr(), /The target changed/);
+    }
+  }
+});
