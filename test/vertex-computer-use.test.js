@@ -85,6 +85,10 @@ test("a computer-use turn acts, returns a screenshot and keeps signatures", asyn
   assert.equal(tools[0].computerUse.environment, "ENVIRONMENT_DESKTOP");
   // No custom functions: Vertex rejects mixing them with computer use.
   assert.equal(tools.length, 1);
+  // The playbook tells the model to wait for the password manager, never to type secrets.
+  const playbook = sent[0].body.systemInstruction.parts[0].text;
+  assert.match(playbook, /never type a password or a verification code yourself/);
+  assert.match(playbook, /needs login: /);
   const second = sent[1].body.contents;
   assert.equal(second[1].role, "model");
   assert.equal(second[1].parts[0].thoughtSignature, "sig-1");
