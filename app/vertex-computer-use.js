@@ -38,6 +38,8 @@ Settings: run ms-settings:about to see the Windows edition and version directly 
 
 Calculator: run calc and type the expression, for example 1234*56, then press enter; read the result from the display.
 
+Signing in to websites: never type a password or a verification code yourself, and never ask for one. A password manager fills sign-in pages in Chrome by itself: on a page that asks for an email, password or code, click once in the first empty box and then wait about 5 seconds (use wait) and look again. The page usually moves on by itself, possibly through several pages (email, then password, then a code). If after two waits the page still shows the same empty sign-in box, stop and answer "needs login: " followed by the site's address, instead of trying anything else.
+
 Work step by step: after every action, look at the new screenshot and check it did what you expected before the next one. If something didn't work, try a different way instead of repeating it.
 
 When the task is done, answer in text and cite what the screen showed as proof (for example the saved file name and its contents).`;
