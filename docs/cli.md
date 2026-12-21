@@ -13,13 +13,15 @@ Pass a request to run it once and exit. Without a request, the CLI reads one req
 printf 'scroll down\nwhat changed?\n' | node bin/opensky-cli.js
 ```
 
-| Option            | Meaning                                                   |
-| ----------------- | --------------------------------------------------------- |
-| `--provider <id>` | `openrouter`, `vercel`, `custom`, `ollama` or `chatgpt`.  |
-| `--model <id>`    | Model ID. Defaults to the app’s default for the provider. |
-| `--json`          | Print NDJSON events on stdout instead of plain text.      |
-| `--slow`          | Move the pointer slowly.                                  |
-| `-h`, `--help`    | Show usage.                                               |
+| Option              | Meaning                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `--provider <id>`   | `openrouter`, `vercel`, `custom`, `ollama` or `chatgpt`.                                                    |
+| `--model <id>`      | Model ID. Defaults to the app’s default for the provider.                                                   |
+| `--json`            | Print NDJSON events on stdout instead of plain text.                                                        |
+| `--slow`            | Move the pointer slowly.                                                                                    |
+| `--approvals <dir>` | Ask for approvals through files. See [Approve through files](#approve-through-files).                       |
+| `--max-steps <n>`   | Model steps per request before it pauses, 1 to 500 (default 20). Also `OPENSKY_MAX_STEPS`.                 |
+| `-h`, `--help`      | Show usage.                                                                                                 |
 
 Text requests only. For the built-in `type` command, spaces and tabs after the first separating space are part of the text, including any at the end. Quote the whole request in your shell to keep them.
 
@@ -96,6 +98,8 @@ Windows has no `/dev/tty`, and a CLI started by another program has no terminal 
 - The CLI waits up to 10 minutes for `<dir>/answers/<id>.json`. `{"allow": true}` runs the batch. Anything else, such as `{"allow": false, "note": "why"}`, cancels it and nothing is sent. No answer in time cancels it too.
 
 Write the answer to a temporary name and then rename it, so the CLI never reads half of it. Nothing takes focus while the CLI waits, so the batch runs as soon as the answer comes, as long as the focused window and target screenshots still match. Anyone who can write to `<dir>/answers` can approve, so keep that folder writable only by the approver.
+
+With file approvals nobody is at a terminal to ask again, so when the screen changes before a step can be checked, nothing is sent and the model is told to look again, instead of the request ending.
 
 ## Output
 
