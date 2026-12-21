@@ -1,4 +1,5 @@
-// Screen capture without Electron. Frames and crops come from system tools,
+// Screen capture without Electron. Frames and crops come from system tools
+// (on Windows, from GDI in process; see gdi.js),
 // geometry from the same API the input driver uses, so the 0–1000 grid maps
 // onto the space that move() expects on each platform.
 const { execFile } = require("node:child_process");
@@ -336,7 +337,10 @@ function user32() {
   const point = ffi.struct("SkyCapturePOINT", { x: "int32_t", y: "int32_t" });
   const where = lib.func("int GetCursorPos(_Out_ SkyCapturePOINT *)");
   aware(-4);
+  const grab = require("./gdi").gdi(ffi);
   return {
+    // BGRA pixels of a rectangle, captured in process. See gdi.js.
+    grab,
     bounds: () => ({ x: 0, y: 0, width: metric(0), height: metric(1) }),
     cursor() {
       const p = {};
@@ -408,14 +412,30 @@ function windows(exec, win) {
       const { x, y } = win.cursor();
       return { x, y };
     },
-    frame: async (signal) => jpeg(await powershell(shot("frame"), signal)),
+    async frame(signal) {
+      if (!win.grab) return jpeg(await powershell(shot("frame"), signal));
+      if (signal?.aborted) throw Error("Cancelled");
+      const { width: W, height: H } = win.bounds();
+      const { width, height } = fit(W, H);
+      const { shrink, encodePng } = require("./gdi");
+      const pixels = shrink(win.grab(0, 0, W, H), W, H, width, height);
+      return png(encodePng(pixels, width, height));
+    },
     async crop(arg, signal) {
       const r = {};
       for (const k of ["x", "y", "w", "h"]) {
         r[k] = Number(arg[k]);
         if (!Number.isFinite(r[k])) throw Error("Invalid crop region.");
       }
-      return png(await powershell(shot("crop", r), signal));
+      if (!win.grab) return png(await powershell(shot("crop", r), signal));
+      if (signal?.aborted) throw Error("Cancelled");
+      // Same rounding as the PowerShell crop script.
+      const { width: W, height: H } = win.bounds();
+      const x = Math.min(W - 1, Math.floor((W * r.x) / 1000));
+      const y = Math.min(H - 1, Math.floor((H * r.y) / 1000));
+      const w = Math.max(1, Math.min(W - x, Math.floor((W * r.w) / 1000)));
+      const h = Math.max(1, Math.min(H - y, Math.floor((H * r.h) / 1000)));
+      return png(require("./gdi").encodePng(win.grab(x, y, w, h), w, h));
     },
   };
 }
