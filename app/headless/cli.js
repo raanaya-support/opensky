@@ -11,7 +11,7 @@ const { watchMovement } = require("../input-guard");
 const { needsReview } = require("../controls/guard");
 const { supported } = require("./runner");
 const { bindTarget, keyboard } = require("./target");
-const { terminalApprover, printable } = require("./approve");
+const { terminalApprover, fileApprover, printable } = require("./approve");
 
 // Detected in this order. `env` both selects a provider and must be set to use
 // it. Providers without `env` run only when chosen with --provider.
@@ -46,6 +46,8 @@ Progress goes to stderr and answers to stdout.
   --model <id>     Model ID. Defaults depend on the provider.
   --json           Print NDJSON events on stdout.
   --slow           Move the pointer slowly.
+  --approvals <dir>  Ask for approvals through files in <dir> instead of
+                   the terminal (also OPENSKY_APPROVAL_DIR). See docs/cli.md.
   -h, --help       Show this help.
 
 Ctrl+C cancels the current request. Press it again to exit.
@@ -63,6 +65,7 @@ function parse(argv) {
         model: { type: "string" },
         json: { type: "boolean", default: false },
         slow: { type: "boolean", default: false },
+        approvals: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -325,6 +328,7 @@ function createSession({
       await target.ready({
         patience,
         interval,
+        inPlace: !!approve.inPlace,
         onWait: () =>
           callbacks.status(
             "Allowed. Waiting until the target is visible and focused again…",
@@ -444,7 +448,21 @@ async function main({
     }
     provider = { missing: e };
   }
-  const { approve = terminalApprover() } = deps;
+  const approvals = options.approvals ?? env.OPENSKY_APPROVAL_DIR;
+  const {
+    approve = approvals ? fileApprover({ dir: approvals }) : terminalApprover(),
+  } = deps;
+  // When stdin is the terminal too, don't let it read the answer.
+  async function approveBatch(...args) {
+    const reading = input && !input.closed;
+    if (reading) input.pause();
+    try {
+      return await approve(...args);
+    } finally {
+      if (reading && !input.closed) input.resume();
+    }
+  }
+  approveBatch.inPlace = !!approve.inPlace;
   let session, input;
   try {
     session = createSession({
@@ -452,16 +470,7 @@ async function main({
       emit,
       slow: options.slow,
       ...deps,
-      // When stdin is the terminal too, don't let it read the answer.
-      async approve(...args) {
-        const reading = input && !input.closed;
-        if (reading) input.pause();
-        try {
-          return await approve(...args);
-        } finally {
-          if (reading && !input.closed) input.resume();
-        }
-      },
+      approve: approveBatch,
     });
   } catch (e) {
     stderr.write(e.message + "\n");

@@ -67,7 +67,7 @@ The CLI asks on its controlling terminal, `/dev/tty`, and never reads the answer
 
 Type that code and press Enter to allow the batch. Any other answer cancels it and nothing is sent. A new code each time means keys typed earlier, by you or by the model, can't approve a later batch.
 
-Without a terminal, for example in CI, under a service manager or on Windows, a batch that needs approval is rejected and nothing is sent. Piping `yes` into the CLI doesn't approve anything. Screen questions, labels and other steps that need no approval still work, except that model typing and key presses always need a focused window that can be read, as described below.
+Without a terminal, for example in CI, under a service manager or on Windows, a batch that needs approval is rejected and nothing is sent, unless you approve through files as described in [Approve through files](#approve-through-files). Piping `yes` into the CLI doesn't approve anything. Screen questions, labels and other steps that need no approval still work, except that model typing and key presses always need a focused window that can be read, as described below.
 
 Before it asks, the CLI records what the batch applies to:
 
@@ -86,7 +86,16 @@ Screenshots must match exactly. A hover highlight or an animation near the targe
 
 Typing and key presses from the model are bound to the focused window even when the batch needs no approval. Moving the pointer can change focus too, so the focused window is checked again before every key, and the batch stops before any key if it no longer matches.
 
-The focused window can be read on X11 (`xdotool getactivewindow`) and Hyprland (`hyprctl activewindow`). On macOS and Windows it can't be read yet, so any batch from the model that types or presses keys is rejected there and nothing is sent. Batches that only click still work, and so do built-in commands such as `press escape`. Windows has no `/dev/tty`, so batches that need approval never run there, as described above.
+The focused window can be read on X11 (`xdotool getactivewindow`), Hyprland (`hyprctl activewindow`) and Windows (`GetForegroundWindow`). On macOS it can't be read yet, so any batch from the model that types or presses keys is rejected there and nothing is sent. Batches that only click still work, and so do built-in commands such as `press escape`.
+
+### Approve through files
+
+Windows has no `/dev/tty`, and a CLI started by another program has no terminal to answer in. Pass `--approvals <dir>`, or set `OPENSKY_APPROVAL_DIR`, to ask through files instead:
+
+- Each batch that needs approval is written to `<dir>/pending/<id>.json` with `id`, `created`, `engine`, `why` (the same preview the terminal shows), `described` and `steps`.
+- The CLI waits up to 10 minutes for `<dir>/answers/<id>.json`. `{"allow": true}` runs the batch. Anything else, such as `{"allow": false, "note": "why"}`, cancels it and nothing is sent. No answer in time cancels it too.
+
+Write the answer to a temporary name and then rename it, so the CLI never reads half of it. Nothing takes focus while the CLI waits, so the batch runs as soon as the answer comes, as long as the focused window and target screenshots still match. Anyone who can write to `<dir>/answers` can approve, so keep that folder writable only by the approver.
 
 ## Output
 

@@ -94,4 +94,79 @@ function terminalApprover({
   };
 }
 
-module.exports = { terminalApprover, openTerminal, describe, printable };
+// Approval through files, for machines with no controlling terminal (Windows)
+// or where another program or person approves. Each guarded batch is written
+// to DIR/pending/ID.json and the CLI waits for DIR/answers/ID.json:
+//   { "allow": true }  or  { "allow": false, "note": "why" }
+// Nothing on screen takes focus, so the target stays in front (`inPlace`).
+function fileApprover({
+  dir,
+  timeout = 10 * 60 * 1000,
+  interval = 500,
+  now = () => new Date(),
+  id = () => `${Date.now().toString(36)}-${randomInt(1e6).toString(36)}`,
+} = {}) {
+  const path = require("node:path");
+  const pending = path.join(dir, "pending");
+  const answers = path.join(dir, "answers");
+  fs.mkdirSync(pending, { recursive: true });
+  fs.mkdirSync(answers, { recursive: true });
+  const approve = async function approve(steps, signal) {
+    if (signal?.aborted) throw Error("Cancelled");
+    const name = id();
+    const described = steps.map(describe);
+    const request = {
+      id: name,
+      created: now().toISOString(),
+      engine: "opensky",
+      why: "Opensky wants to: " + described.join("; "),
+      steps: steps.map(({ action, x, y, dy, text }) => ({
+        action,
+        x,
+        y,
+        dy,
+        text,
+      })),
+      described,
+    };
+    const file = path.join(pending, name + ".json");
+    fs.writeFileSync(file + ".tmp", JSON.stringify(request, null, 2));
+    fs.renameSync(file + ".tmp", file);
+    const answerFile = path.join(answers, name + ".json");
+    const until = Date.now() + timeout;
+    while (Date.now() < until) {
+      if (signal?.aborted) throw Error("Cancelled");
+      let text = null;
+      try {
+        text = fs.readFileSync(answerFile, "utf8");
+      } catch {}
+      if (text != null) {
+        let answer = {};
+        try {
+          answer = JSON.parse(text.replace(/^﻿/, ""));
+        } catch {
+          // Half-written: read again on the next turn.
+          await new Promise((r) => setTimeout(r, interval));
+          continue;
+        }
+        if (answer.allow === true) return;
+        throw Error(
+          "Action cancelled" +
+            (answer.note ? " · " + printable(answer.note) : ""),
+        );
+      }
+      await new Promise((r) => setTimeout(r, interval));
+    }
+    throw Error("Action cancelled · No answer in time.");
+  };
+  approve.inPlace = true;
+  return approve;
+}
+
+module.exports = {
+  terminalApprover,
+  fileApprover,
+  openTerminal,
+  describe,
+  printable,
+};

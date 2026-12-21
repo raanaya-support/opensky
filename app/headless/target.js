@@ -115,12 +115,19 @@ async function bindTarget(steps, screen, { signal, review = true } = {}) {
       // Moving onto a target sends nothing it could receive.
       if (method !== "move") started.add(step);
     },
-    async ready({ patience = 15000, interval = 150, onWait }) {
+    async ready({
+      patience = 15000,
+      interval = 150,
+      onWait,
+      inPlace = false,
+    }) {
       const deadline = Date.now() + patience;
       // Answering needs the terminal focused. If the typing would go to that
       // same window, it would reach the CLI's own input. If the answering
-      // window can't be read, it may be that one.
-      if (window) {
+      // window can't be read, it may be that one. An approver that answers
+      // off screen (`inPlace`) leaves focus where it was, so there is no
+      // answering window to check.
+      if (window && !inPlace) {
         const answered = await focus();
         if (!answered)
           throw Error(
