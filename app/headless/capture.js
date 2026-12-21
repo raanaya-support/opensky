@@ -335,9 +335,15 @@ function user32() {
   const metric = lib.func("int GetSystemMetrics(int)");
   const point = ffi.struct("SkyCapturePOINT", { x: "int32_t", y: "int32_t" });
   const where = lib.func("int GetCursorPos(_Out_ SkyCapturePOINT *)");
+  const foreground = lib.func("intptr_t GetForegroundWindow()");
   aware(-4);
   return {
     bounds: () => ({ x: 0, y: 0, width: metric(0), height: metric(1) }),
+    // The focused top-level window's handle, as a decimal string, or null.
+    focus() {
+      const handle = BigInt(foreground());
+      return handle ? String(handle) : null;
+    },
     cursor() {
       const p = {};
       if (!where(p)) throw Error("Windows could not read the pointer.");
@@ -408,6 +414,8 @@ function windows(exec, win) {
       const { x, y } = win.cursor();
       return { x, y };
     },
+    // Lets the CLI bind model typing to the window it was meant for.
+    focus: async () => (win.focus ? win.focus() : null),
     frame: async (signal) => jpeg(await powershell(shot("frame"), signal)),
     async crop(arg, signal) {
       const r = {};
